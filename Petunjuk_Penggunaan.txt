@@ -1,0 +1,102 @@
+/**
+ * PETUNJUK PENGGUNAAN & SETUP GOOGLE SHEETS
+ * 
+ * 1. Buat Google Spreadsheet baru.
+ * 2. Buka Extensions > Apps Script.
+ * 3. Hapus semua kode dan tempelkan kode dari file Code.gs (di bawah).
+ * 4. Klik "Deploy" > "New Deployment".
+ * 5. Pilih type "Web App".
+ * 6. Set "Execute as" ke "Me" dan "Who has access" ke "Anyone".
+ * 7. Salin URL Web App yang dihasilkan.
+ * 8. Di aplikasi React ini, Anda dapat mengganti endpoint API di src/store.ts 
+ *    dengan URL Web App tersebut untuk sinkronisasi data.
+ */
+
+/* --- Code.gs --- */
+
+/**
+ * Setup Database: Jalankan fungsi ini sekali untuk membuat sheet yang diperlukan.
+ */
+function setupDatabase() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  // Sheet Anggota
+  if (!ss.getSheetByName("Anggota")) {
+    var sheet = ss.insertSheet("Anggota");
+    sheet.appendRow(["ID", "Nama", "No Telp", "Tanggal Gabung", "Dana Perpindahan (JSON)"]);
+  }
+  
+  // Sheet Transaksi
+  if (!ss.getSheetByName("Transaksi")) {
+    var sheet = ss.insertSheet("Transaksi");
+    sheet.appendRow(["ID", "Tanggal", "Member ID", "Nama Member", "Tipe", "Kategori", "Sumber", "Nominal", "Sukarela", "Keterangan", "Bulan (JSON)"]);
+  }
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var membersSheet = ss.getSheetByName("Anggota");
+  var txSheet = ss.getSheetByName("Transaksi");
+  
+  var members = [];
+  var txs = [];
+  
+  if (membersSheet) {
+    var data = membersSheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      members.push({
+        id: data[i][0],
+        name: data[i][1],
+        phone: data[i][2],
+        joinDate: data[i][3],
+        transferFunds: JSON.parse(data[i][4] || "[]")
+      });
+    }
+  }
+  
+  if (txSheet) {
+    var data = txSheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      txs.push({
+        id: data[i][0],
+        date: data[i][1],
+        memberId: data[i][2],
+        memberName: data[i][3],
+        type: data[i][4],
+        category: data[i][5],
+        source: data[i][6],
+        amount: data[i][7],
+        voluntaryAmount: data[i][8],
+        description: data[i][9],
+        months: JSON.parse(data[i][10] || "[]")
+      });
+    }
+  }
+  
+  return ContentService.createTextOutput(JSON.stringify({ members: members, transactions: txs }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  
+  // Update Anggota
+  var membersSheet = ss.getSheetByName("Anggota");
+  membersSheet.clear();
+  membersSheet.appendRow(["ID", "Nama", "No Telp", "Tanggal Gabung", "Dana Perpindahan (JSON)"]);
+  data.members.forEach(function(m) {
+    membersSheet.appendRow([m.id, m.name, m.phone, m.joinDate, JSON.stringify(m.transferFunds)]);
+  });
+  
+  // Update Transaksi
+  var txSheet = ss.getSheetByName("Transaksi");
+  txSheet.clear();
+  txSheet.appendRow(["ID", "Tanggal", "Member ID", "Nama Member", "Tipe", "Kategori", "Sumber", "Nominal", "Sukarela", "Keterangan", "Bulan (JSON)"]);
+  data.transactions.forEach(function(t) {
+    txSheet.appendRow([t.id, t.date, t.memberId, t.memberName, t.type, t.category, t.source, t.amount, t.voluntaryAmount, t.description, JSON.stringify(t.months)]);
+  });
+  
+  return ContentService.createTextOutput(JSON.stringify({ success: true }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
